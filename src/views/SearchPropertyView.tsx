@@ -5,6 +5,8 @@ import {
   Search, 
   MapPin, 
   Building2, 
+  Home,
+  Layers,
   Filter, 
   X, 
   DollarSign, 
@@ -12,6 +14,8 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { formatPKR } from '../utils/formatters';
+import { AdMobNativeCard } from '../components/AdMobNativeCard';
+import { getNativeAdSlotIndex, shouldShowNativeAdAfterIndex, useRemoteAdMobConfig } from '../services/admobService';
 
 interface SearchPropertyViewProps {
   user: User;
@@ -19,6 +23,7 @@ interface SearchPropertyViewProps {
   onSelectProperty: (property: Property) => void;
   sponsorAds?: SponsorAd[];
   adsEnabled?: boolean;
+  isOnline?: boolean;
   onOpenUpgradeModal?: () => void;
 }
 
@@ -28,14 +33,18 @@ export const SearchPropertyView: React.FC<SearchPropertyViewProps> = ({
   onSelectProperty,
   sponsorAds,
   adsEnabled = true,
+  isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true,
   onOpenUpgradeModal,
 }) => {
+  const remoteAdMobState = useRemoteAdMobConfig();
+  const adFrequency = remoteAdMobState.config.native_ad_frequency;
   const [societyQuery, setSocietyQuery] = useState('');
   const [townQuery, setTownQuery] = useState('');
   const [phaseQuery, setPhaseQuery] = useState('');
   const [blockQuery, setBlockQuery] = useState('');
   const [plotNumberQuery, setPlotNumberQuery] = useState('');
   const [plotSizeQuery, setPlotSizeQuery] = useState('');
+  const [propertyTypeFilter, setPropertyTypeFilter] = useState<'All' | 'House' | 'Plot'>('All');
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [maxPrice, setMaxPrice] = useState<string>('');
 
@@ -55,6 +64,8 @@ export const SearchPropertyView: React.FC<SearchPropertyViewProps> = ({
   // Execute Search
   const results = useMemo(() => {
     return properties.filter((p) => {
+      if (propertyTypeFilter === 'House' && p.property_type !== 'House') return false;
+      if (propertyTypeFilter === 'Plot' && p.property_type !== 'Plot') return false;
       if (statusFilter !== 'All' && p.status !== statusFilter) return false;
       if (societyQuery && !p.society.toLowerCase().includes(societyQuery.toLowerCase().trim())) return false;
       if (townQuery && !p.town.toLowerCase().includes(townQuery.toLowerCase().trim())) return false;
@@ -67,6 +78,7 @@ export const SearchPropertyView: React.FC<SearchPropertyViewProps> = ({
     });
   }, [
     properties,
+    propertyTypeFilter,
     statusFilter,
     societyQuery,
     townQuery,
@@ -84,6 +96,7 @@ export const SearchPropertyView: React.FC<SearchPropertyViewProps> = ({
     setBlockQuery('');
     setPlotNumberQuery('');
     setPlotSizeQuery('');
+    setPropertyTypeFilter('All');
     setStatusFilter('All');
     setMaxPrice('');
   };
@@ -95,6 +108,7 @@ export const SearchPropertyView: React.FC<SearchPropertyViewProps> = ({
     blockQuery || 
     plotNumberQuery || 
     plotSizeQuery || 
+    propertyTypeFilter !== 'All' ||
     statusFilter !== 'All' || 
     maxPrice;
 
@@ -123,6 +137,38 @@ export const SearchPropertyView: React.FC<SearchPropertyViewProps> = ({
 
       {/* Advanced Search Form Box */}
       <div className="theme-bg-card border theme-border rounded-2xl p-5 theme-shadow space-y-4">
+        {/* Property Type Filter Bar: All Properties / Houses / Plots */}
+        <div className="pb-3 border-b theme-border">
+          <label className="block text-[11px] font-semibold theme-text-secondary mb-1.5">
+            Property Type Filter
+          </label>
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { value: 'All' as const, label: 'All Properties', icon: Building2 },
+              { value: 'House' as const, label: 'Houses', icon: Home },
+              { value: 'Plot' as const, label: 'Plots', icon: Layers },
+            ].map((opt) => {
+              const Icon = opt.icon;
+              const isSelected = propertyTypeFilter === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setPropertyTypeFilter(opt.value)}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 border ${
+                    isSelected
+                      ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                      : 'theme-bg-subtle theme-text-secondary theme-border hover:theme-text-main'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Row 1: Society & Plot Number */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="sm:col-span-2">
@@ -298,14 +344,14 @@ export const SearchPropertyView: React.FC<SearchPropertyViewProps> = ({
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {results.map((prop) => {
+            {results.map((prop, idx) => {
               const priceInfo = formatPKR(prop.price);
               const hasImages = prop.images && prop.images.length > 0;
 
               return (
-                <div
-                  key={prop.property_id}
-                  onClick={() => onSelectProperty(prop)}
+                <React.Fragment key={prop.property_id}>
+                  <div
+                    onClick={() => onSelectProperty(prop)}
                   className="group theme-bg-card hover:theme-bg-subtle border theme-border hover:border-sky-400 dark:hover:border-sky-600 rounded-2xl overflow-hidden cursor-pointer transition-all duration-200 theme-shadow flex flex-col justify-between"
                 >
                   <div className="relative h-36 w-full bg-stone-200 dark:bg-stone-900 overflow-hidden">
@@ -323,7 +369,7 @@ export const SearchPropertyView: React.FC<SearchPropertyViewProps> = ({
                       </div>
                     )}
 
-                    <div className="absolute top-2 left-2">
+                    <div className="absolute top-2 left-2 flex items-center gap-1.5">
                       <span
                         className={`text-[9px] font-bold font-mono px-2 py-0.5 rounded shadow-xs uppercase tracking-wider ${
                           prop.status === 'Available'
@@ -334,6 +380,17 @@ export const SearchPropertyView: React.FC<SearchPropertyViewProps> = ({
                         }`}
                       >
                         {prop.status === 'Sold' ? 'SOLD' : prop.status}
+                      </span>
+                      <span
+                        className={`text-[9px] font-bold px-2 py-0.5 rounded shadow-xs uppercase tracking-wider ${
+                          prop.property_type === 'House'
+                            ? 'bg-amber-600 text-white'
+                            : prop.property_type === 'Plot'
+                            ? 'bg-sky-600 text-white'
+                            : 'bg-stone-700/90 text-stone-200'
+                        }`}
+                      >
+                        {prop.property_type || 'Not Set'}
                       </span>
                     </div>
 
@@ -362,6 +419,17 @@ export const SearchPropertyView: React.FC<SearchPropertyViewProps> = ({
                     </div>
                   </div>
                 </div>
+                  {shouldShowNativeAdAfterIndex(idx, adFrequency) && (
+                    <AdMobNativeCard
+                      user={user}
+                      slotIndex={getNativeAdSlotIndex(idx, adFrequency)}
+                      adsEnabled={adsEnabled}
+                      isOnline={isOnline}
+                      onOpenUpgradeModal={onOpenUpgradeModal}
+                      className="col-span-full"
+                    />
+                  )}
+                </React.Fragment>
               );
             })}
           </div>

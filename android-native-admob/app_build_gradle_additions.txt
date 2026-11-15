@@ -1,0 +1,7 @@
+// Add inside android/app/build.gradle -> dependencies { ... }
+
+// Google Mobile Ads SDK (AdMob Native Ads + Banner Ads)
+implementation 'com.google.android.gms:play-services-ads:23.6.0'
+
+// Google User Messaging Platform (UMP) SDK for GDPR / Privacy Consent
+implementation 'com.google.android.ump:user-messaging-platform:3.1.0'

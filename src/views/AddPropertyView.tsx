@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Property, PropertyImage, PropertyTikTokLink, PlotType, PropertyStatus, PropertyListingType, User } from '../types';
+import { Property, PropertyImage, PropertyTikTokLink, PlotType, PropertyStatus, PropertyListingType, PropertyType, User } from '../types';
 import { 
   Building2, 
+  Home,
   MapPin, 
   DollarSign, 
   Upload, 
@@ -138,6 +139,10 @@ export const AddPropertyView: React.FC<AddPropertyViewProps> = ({
   onViewExisting,
   isOnline,
 }) => {
+  // Property Type: House vs Plot (Required)
+  const [propertyType, setPropertyType] = useState<PropertyType | ''>(editingProperty?.property_type || '');
+  const [propertyTypeError, setPropertyTypeError] = useState(false);
+
   // Purpose: Sale vs Rent
   const [listingType, setListingType] = useState<PropertyListingType>(editingProperty?.listing_type || 'Sale');
   const [rentDuration, setRentDuration] = useState<'Monthly' | 'Yearly'>(editingProperty?.rent_duration || 'Monthly');
@@ -275,6 +280,13 @@ export const AddPropertyView: React.FC<AddPropertyViewProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (propertyType !== 'House' && propertyType !== 'Plot') {
+      setPropertyTypeError(true);
+      setErrorMsg('Please select Property Type (House or Plot).');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     if (!society.trim() || !plotNumber.trim() || !price) {
       setErrorMsg('Please enter Society, Plot Number, and Price.');
       return;
@@ -343,6 +355,7 @@ export const AddPropertyView: React.FC<AddPropertyViewProps> = ({
       const propertyRecord: Property = {
         property_id: propId,
         user_id: user.user_id,
+        property_type: propertyType as PropertyType,
         listing_type: listingType,
         rent_duration: listingType === 'Rent' ? rentDuration : undefined,
         pricing_mode: pricingMode,
@@ -479,6 +492,79 @@ export const AddPropertyView: React.FC<AddPropertyViewProps> = ({
           </div>
 
           <div className="space-y-4">
+            {/* Property Type (Required): House vs Plot */}
+            <div
+              className={`p-3.5 rounded-2xl theme-bg-subtle border transition ${
+                propertyTypeError
+                  ? 'border-rose-500 ring-2 ring-rose-500/20'
+                  : 'theme-border'
+              }`}
+            >
+              <label className="block text-xs font-bold theme-text-main mb-2 flex items-center justify-between">
+                <span>
+                  Property Type <span className="text-rose-500">*</span>
+                </span>
+                <span
+                  className={`text-[10px] font-mono px-2 py-0.5 rounded font-bold ${
+                    propertyType
+                      ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                      : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                  }`}
+                >
+                  {propertyType ? propertyType.toUpperCase() : 'REQUIRED'}
+                </span>
+              </label>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPropertyType('House');
+                    setPropertyTypeError(false);
+                    if (errorMsg.includes('Property Type')) setErrorMsg('');
+                  }}
+                  aria-pressed={propertyType === 'House'}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 border ${
+                    propertyType === 'House'
+                      ? 'bg-amber-600 text-white border-amber-600 shadow-md shadow-amber-600/20'
+                      : 'theme-bg-card theme-text-secondary theme-border hover:theme-text-main'
+                  }`}
+                >
+                  <Home className="w-4 h-4" />
+                  <span>House</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPropertyType('Plot');
+                    setPropertyTypeError(false);
+                    if (errorMsg.includes('Property Type')) setErrorMsg('');
+                  }}
+                  aria-pressed={propertyType === 'Plot'}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 border ${
+                    propertyType === 'Plot'
+                      ? 'bg-amber-600 text-white border-amber-600 shadow-md shadow-amber-600/20'
+                      : 'theme-bg-card theme-text-secondary theme-border hover:theme-text-main'
+                  }`}
+                >
+                  <Layers className="w-4 h-4" />
+                  <span>Plot</span>
+                </button>
+              </div>
+
+              {editingProperty && !propertyType && (
+                <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-300 font-medium">
+                  This older record does not have a property type yet. Please select House or Plot to update it.
+                </p>
+              )}
+              {propertyTypeError && (
+                <p className="mt-2 text-[11px] text-rose-600 dark:text-rose-400 font-semibold">
+                  Please choose either House or Plot before saving.
+                </p>
+              )}
+            </div>
+
             {/* Purpose: For Sale vs For Rent Toggle */}
             <div className="p-3.5 rounded-2xl theme-bg-subtle border theme-border">
               <label className="block text-xs font-bold theme-text-main mb-2 flex items-center justify-between">

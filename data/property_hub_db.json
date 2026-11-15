@@ -8,7 +8,7 @@
       "role": "owner",
       "is_active": true,
       "created_at": "2026-01-01T00:00:00.000Z",
-      "last_login_at": "2026-10-14T08:00:58.386Z",
+      "last_login_at": "2026-11-15T15:12:25.826Z",
       "subscription_tier": "pro",
       "is_ad_free": true
     },
@@ -25,7 +25,8 @@
       "payment_status": "pending",
       "created_at": "2026-10-01T10:22:46.095Z",
       "subscription_tier": "free",
-      "is_ad_free": false
+      "is_ad_free": false,
+      "last_login_at": "2026-11-15T14:38:43.983Z"
     },
     {
       "user_id": "usr_10ebb119ba62_1790941574551",
@@ -99,10 +100,160 @@
       "token": "phtk_e5e652ee4d1bd0052221d4a90a4966584218f8300bfd7daa9e92242d6dfcb85b",
       "expires_at": "2026-11-13T08:00:58.387Z",
       "created_at": "2026-10-14T08:00:58.387Z"
+    },
+    {
+      "session_id": "sess_c13eacd846212203e857386384a983ac",
+      "user_id": "usr_1ddabda73ca4_1790850166095",
+      "token": "phtk_8daf49715eb0750da25f8f197439214d93a224121f728e6918e8c156e4ec3d51",
+      "expires_at": "2026-12-15T14:38:43.984Z",
+      "created_at": "2026-11-15T14:38:43.984Z"
+    },
+    {
+      "session_id": "sess_da7e93447aa4455395ed28ea6e96307d",
+      "user_id": "usr_owner",
+      "token": "phtk_d762735049fb094d4464bb51a08a5d220c066f70bae96fe3718d8b0a1d3aac54",
+      "expires_at": "2026-12-15T15:12:25.827Z",
+      "created_at": "2026-11-15T15:12:25.827Z"
     }
   ],
   "properties": [],
   "activity_logs": [
+    {
+      "log_id": "log_1794755545902_eelx",
+      "user_id": "usr_owner",
+      "username": "owner",
+      "action": "USER_DELETE",
+      "details": "Deleted employee TEST-EMP-1794755545830 and their 0 property records",
+      "timestamp": "2026-11-15T15:12:25.902Z"
+    },
+    {
+      "log_id": "log_1794755545897_4ko9",
+      "user_id": "usr_e47fa0d512e4_1794755545836",
+      "username": "TEST-EMP-1794755545830",
+      "action": "PROPERTY_DELETE",
+      "details": "Deleted plot TEST-Plot-999, Bahria Town",
+      "timestamp": "2026-11-15T15:12:25.897Z"
+    },
+    {
+      "log_id": "log_1794755545886_u8js",
+      "user_id": "usr_e47fa0d512e4_1794755545836",
+      "username": "TEST-EMP-1794755545830",
+      "action": "PROPERTY_DELETE",
+      "details": "Deleted plot TEST-House-999, Bahria Town",
+      "timestamp": "2026-11-15T15:12:25.886Z"
+    },
+    {
+      "log_id": "log_1794755545872_04tm",
+      "user_id": "usr_e47fa0d512e4_1794755545836",
+      "username": "TEST-EMP-1794755545830",
+      "action": "PROPERTY_UPDATE",
+      "details": "Updated plot TEST-House-999, Bahria Town",
+      "timestamp": "2026-11-15T15:12:25.872Z"
+    },
+    {
+      "log_id": "log_1794755545863_kskg",
+      "user_id": "usr_e47fa0d512e4_1794755545836",
+      "username": "TEST-EMP-1794755545830",
+      "action": "PROPERTY_ADD",
+      "details": "Added plot TEST-Plot-999, Bahria Town",
+      "timestamp": "2026-11-15T15:12:25.863Z"
+    },
+    {
+      "log_id": "log_1794755545854_qz91",
+      "user_id": "usr_e47fa0d512e4_1794755545836",
+      "username": "TEST-EMP-1794755545830",
+      "action": "PROPERTY_ADD",
+      "details": "Added plot TEST-House-999, Bahria Town",
+      "timestamp": "2026-11-15T15:12:25.854Z"
+    },
+    {
+      "log_id": "log_1794755545846_g6kr",
+      "user_id": "usr_e47fa0d512e4_1794755545836",
+      "username": "TEST-EMP-1794755545830",
+      "action": "LOGIN",
+      "details": "Successful login",
+      "timestamp": "2026-11-15T15:12:25.846Z"
+    },
+    {
+      "log_id": "log_1794755545837_6cni",
+      "user_id": "usr_owner",
+      "username": "owner",
+      "action": "USER_CREATE",
+      "details": "Created employee TEST-EMP-1794755545830 (Test AdMob Employee)",
+      "timestamp": "2026-11-15T15:12:25.837Z"
+    },
+    {
+      "log_id": "log_1794755545828_mkgx",
+      "user_id": "usr_owner",
+      "username": "owner",
+      "action": "LOGIN",
+      "details": "Successful login",
+      "timestamp": "2026-11-15T15:12:25.828Z"
+    },
+    {
+      "log_id": "log_1794753524065_7qvn",
+      "user_id": "usr_1ddabda73ca4_1790850166095",
+      "username": "testuser",
+      "action": "PROPERTY_DELETE",
+      "details": "Deleted plot L-303, Al Rehman Garden Test",
+      "timestamp": "2026-11-15T14:38:44.065Z"
+    },
+    {
+      "log_id": "log_1794753524058_wkf2",
+      "user_id": "usr_1ddabda73ca4_1790850166095",
+      "username": "testuser",
+      "action": "PROPERTY_DELETE",
+      "details": "Deleted plot P-202, DHA Test",
+      "timestamp": "2026-11-15T14:38:44.058Z"
+    },
+    {
+      "log_id": "log_1794753524052_6eg6",
+      "user_id": "usr_1ddabda73ca4_1790850166095",
+      "username": "testuser",
+      "action": "PROPERTY_DELETE",
+      "details": "Deleted plot H-101, Bahria Town Test",
+      "timestamp": "2026-11-15T14:38:44.052Z"
+    },
+    {
+      "log_id": "log_1794753524045_3gq8",
+      "user_id": "usr_1ddabda73ca4_1790850166095",
+      "username": "testuser",
+      "action": "PROPERTY_UPDATE",
+      "details": "Updated plot L-303, Al Rehman Garden Test",
+      "timestamp": "2026-11-15T14:38:44.045Z"
+    },
+    {
+      "log_id": "log_1794753524023_nabj",
+      "user_id": "usr_1ddabda73ca4_1790850166095",
+      "username": "testuser",
+      "action": "PROPERTY_ADD",
+      "details": "Added plot L-303, Al Rehman Garden Test",
+      "timestamp": "2026-11-15T14:38:44.023Z"
+    },
+    {
+      "log_id": "log_1794753524016_tprk",
+      "user_id": "usr_1ddabda73ca4_1790850166095",
+      "username": "testuser",
+      "action": "PROPERTY_ADD",
+      "details": "Added plot P-202, DHA Test",
+      "timestamp": "2026-11-15T14:38:44.016Z"
+    },
+    {
+      "log_id": "log_1794753524006_7vzb",
+      "user_id": "usr_1ddabda73ca4_1790850166095",
+      "username": "testuser",
+      "action": "PROPERTY_ADD",
+      "details": "Added plot H-101, Bahria Town Test",
+      "timestamp": "2026-11-15T14:38:44.006Z"
+    },
+    {
+      "log_id": "log_1794753523985_ze1i",
+      "user_id": "usr_1ddabda73ca4_1790850166095",
+      "username": "testuser",
+      "action": "LOGIN",
+      "details": "Successful login",
+      "timestamp": "2026-11-15T14:38:43.985Z"
+    },
     {
       "log_id": "log_1791964858387_ugg2",
       "user_id": "usr_owner",

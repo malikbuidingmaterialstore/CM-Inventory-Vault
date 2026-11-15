@@ -1,8 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Property, PropertyImage, PropertyStatus, User, SponsorAd } from '../types';
+import { Property, PropertyImage, PropertyStatus, PropertyType, User, SponsorAd } from '../types';
 import { SponsorAdBanner } from '../components/SponsorAdBanner';
 import { 
   Building2, 
+  Home,
+  Layers,
   MapPin, 
   DollarSign, 
   Calendar, 
@@ -37,6 +39,7 @@ interface PropertyDetailsViewProps {
   onEdit: (property: Property) => void;
   onDelete: (propertyId: string) => Promise<void>;
   onUpdateStatus: (propertyId: string, status: PropertyStatus, note?: string) => Promise<void>;
+  onUpdatePropertyType?: (propertyId: string, propertyType: PropertyType) => Promise<void>;
   onAddImages: (propertyId: string, newImages: PropertyImage[]) => Promise<void>;
   onDeleteImage: (propertyId: string, imageId: string) => Promise<void>;
   sponsorAds?: SponsorAd[];
@@ -51,6 +54,7 @@ export const PropertyDetailsView: React.FC<PropertyDetailsViewProps> = ({
   onEdit,
   onDelete,
   onUpdateStatus,
+  onUpdatePropertyType,
   onAddImages,
   onDeleteImage,
   sponsorAds,
@@ -476,6 +480,19 @@ export const PropertyDetailsView: React.FC<PropertyDetailsViewProps> = ({
                 {property.listing_type === 'Rent' ? 'FOR RENT' : 'FOR SALE'}
               </span>
 
+              {/* Property Type Badge (House / Plot / Not Set) */}
+              <span
+                className={`text-xs font-bold font-mono px-2.5 py-0.5 rounded-md shadow-xs uppercase ${
+                  property.property_type === 'House'
+                    ? 'bg-emerald-700 text-white'
+                    : property.property_type === 'Plot'
+                    ? 'bg-sky-700 text-white'
+                    : 'bg-stone-600 text-white'
+                }`}
+              >
+                {property.property_type || 'Type Not Set'}
+              </span>
+
               <span className="text-xs font-bold font-mono px-2.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
                 {property.society}
               </span>
@@ -526,8 +543,76 @@ export const PropertyDetailsView: React.FC<PropertyDetailsViewProps> = ({
           </div>
         </div>
 
+        {/* Older Record Without Property Type Banner */}
+        {!property.property_type && (
+          <div className="mt-5 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h4 className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                Property Type Not Set (Older Record)
+              </h4>
+              <p className="text-[11px] theme-text-secondary mt-0.5">
+                Select whether this existing property is a House or Plot so it appears in type filters.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {onUpdatePropertyType ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={isUpdatingStatus}
+                    onClick={async () => {
+                      setIsUpdatingStatus(true);
+                      try {
+                        await onUpdatePropertyType(property.property_id, 'House');
+                      } finally {
+                        setIsUpdatingStatus(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shadow-xs disabled:opacity-50"
+                  >
+                    <Home className="w-3.5 h-3.5" />
+                    <span>Set House</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isUpdatingStatus}
+                    onClick={async () => {
+                      setIsUpdatingStatus(true);
+                      try {
+                        await onUpdatePropertyType(property.property_id, 'Plot');
+                      } finally {
+                        setIsUpdatingStatus(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition shadow-xs disabled:opacity-50"
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>Set Plot</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onEdit(property)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shadow-xs"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>Edit to Set Type</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Key Metrics Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-6 border-t theme-border">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-6 pt-6 border-t theme-border">
+          <div className="theme-bg-subtle p-3 rounded-xl border theme-border">
+            <span className="text-[10px] theme-text-tertiary uppercase font-semibold">Property Type</span>
+            <div className="text-base font-bold theme-text-main mt-0.5">
+              {property.property_type || 'Not Set'}
+            </div>
+          </div>
+
           <div className="theme-bg-subtle p-3 rounded-xl border theme-border">
             <span className="text-[10px] theme-text-tertiary uppercase font-semibold">Plot Size</span>
             <div className="text-base font-bold theme-text-main mt-0.5 font-mono">

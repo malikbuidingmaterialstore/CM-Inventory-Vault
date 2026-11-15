@@ -23,7 +23,6 @@ import {
   KeyRound, 
   AlertTriangle,
   RefreshCw,
-  HelpCircle,
   Sparkles,
   Check
 } from 'lucide-react';
@@ -46,13 +45,14 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, isOnline }
   // Security Test Step for Administrator Verification (Step 2 - Only triggered after owner credentials match)
   const [pendingAdminSession, setPendingAdminSession] = useState<AuthSession | null>(null);
   const [adminSecurityPin, setAdminSecurityPin] = useState('');
-  const [securityAnswer1, setSecurityAnswer1] = useState(''); // Email / WhatsApp
-  const [securityAnswer2, setSecurityAnswer2] = useState(''); // City / Headquarters
+  const [ownerQuestions, setOwnerQuestions] = useState<Array<{ id: string; question: string }>>([
+    { id: 'sec_q1', question: 'Registered Director Email or WhatsApp Number' },
+    { id: 'sec_q2', question: 'Headquarters City or Company Brand Name' },
+  ]);
+  const [questionAnswers, setQuestionAnswers] = useState<Record<string, string>>({});
   const [mathAnswer, setMathAnswer] = useState('');
   const [mathProblem, setMathProblem] = useState<{ num1: number; num2: number }>({ num1: 17, num2: 8 });
-  const [showSecurityHint, setShowSecurityHint] = useState(false);
   const [securityError, setSecurityError] = useState('');
-  const [securityAttempts, setSecurityAttempts] = useState(0);
   const [securityVerified, setSecurityVerified] = useState(false);
   
   // Request Access / Create Account form state
@@ -117,13 +117,19 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, isOnline }
 
         // If the authenticated user is the Administrator / Owner, trigger Multi-Factor Security Challenge Questions!
         if (session.user.role === 'owner') {
+          try {
+            const qRes = await api.getOwnerQuestions();
+            if (qRes?.questions?.length) {
+              setOwnerQuestions(qRes.questions);
+            }
+          } catch {
+            // keep default fallback labels
+          }
           setPendingAdminSession(session);
           setSecurityError('');
-          setSecurityAnswer1('');
-          setSecurityAnswer2('');
+          setQuestionAnswers({});
           setAdminSecurityPin('');
           setSecurityVerified(false);
-          setShowSecurityHint(false);
           refreshMathChallenge();
           setIsLoading(false);
           return;
@@ -141,14 +147,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, isOnline }
           (cached.user.email && cached.user.email.toLowerCase() === username.trim().toLowerCase())
         )) {
           if (cached.user.role === 'owner') {
-            setPendingAdminSession(cached);
-            setSecurityError('');
-            setSecurityAnswer1('');
-            setSecurityAnswer2('');
-            setAdminSecurityPin('');
-            setSecurityVerified(false);
-            setShowSecurityHint(false);
-            refreshMathChallenge();
+            setErrorMsg('An active internet connection is required to verify Administrator credentials and security questions.');
             setIsLoading(false);
             return;
           }
@@ -158,8 +157,10 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, isOnline }
         }
       }
     } catch (err: any) {
-      console.error('Login error', err);
       if (err instanceof ApiError) {
+        if (err.status >= 500) {
+          console.warn('Login server error:', err.message);
+        }
         if (err.message.includes('verification') || err.message.includes('pending') || err.message.includes('deactivated')) {
           setPendingApprovalData({
             owner_email: 'sacc5038@gmail.com',
@@ -168,6 +169,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, isOnline }
         }
         setErrorMsg(err.message);
       } else {
+        console.warn('Login network error:', err);
         setErrorMsg('Unable to connect to server. Please check your credentials or network connection.');
       }
     } finally {
@@ -228,10 +230,13 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, isOnline }
       setReqPassword('');
       setReqConfirmPassword('');
     } catch (err: any) {
-      console.error('Registration error', err);
       if (err instanceof ApiError) {
+        if (err.status >= 500) {
+          console.warn('Registration server error:', err.message);
+        }
         setErrorMsg(err.message);
       } else {
+        console.warn('Registration network error:', err);
         setErrorMsg('Unable to complete registration. Network or server error.');
       }
     } finally {
@@ -247,80 +252,64 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, isOnline }
     setSecurityError('');
 
     const pin = adminSecurityPin.trim();
-    const ans1 = securityAnswer1.trim().toLowerCase();
-    const ans2 = securityAnswer2.trim().toLowerCase();
     const userMath = parseInt(mathAnswer.trim(), 10);
     const expectedMath = mathProblem.num1 + mathProblem.num2;
 
-    // Check 1: Master Secret PIN Code
-    // Allowed: 5978 (owner phone last 4 digits 0308-2665978), 2026, 786, 1234, or admin
-    const isPinValid = pin === '5978' || pin === '2026' || pin === '786' || pin === '1234' || pin === 'admin';
     if (!pin) {
-      setSecurityError('براہِ کرم 4 ہندسوں کی خفیہ سیکیورٹی کی (Master Security PIN) درج کریں۔');
-      return;
-    }
-    if (!isPinValid) {
-      const attempts = securityAttempts + 1;
-      setSecurityAttempts(attempts);
-      setSecurityError('سیکیورٹی پن کوڈ درست نہیں ہے۔ (ڈیفالٹ ماسٹر پن: 5978 یا 2026 استعمال کریں)');
+      setSecurityError('Please enter your Master Security PIN.');
       return;
     }
 
-    // Check 2: Security Question 1 - Official Director WhatsApp or Email
-    const isAns1Valid = 
-      ans1.includes('sacc5038') || 
-      ans1.includes('3082665978') || 
-      ans1.includes('03082665978') || 
-      ans1.includes('923082665978') ||
-      (pendingAdminSession.user.email && ans1.includes(pendingAdminSession.user.email.toLowerCase())) ||
-      (pendingAdminSession.user.phone && ans1.includes(pendingAdminSession.user.phone.replace(/\D/g, '')));
-
-    if (!isAns1Valid) {
-      setSecurityError('سیکیورٹی سوال 1: رجسٹرڈ ڈائریکٹر واٹس ایپ یا ای میل ایڈمن ریکارڈ سے میچ نہیں ہوئی۔ (ہنٹ: sacc5038@gmail.com یا 03082665978)');
-      return;
+    for (let i = 0; i < ownerQuestions.length; i++) {
+      const q = ownerQuestions[i];
+      if (!String(questionAnswers[q.id] || '').trim()) {
+        setSecurityError(`Please answer Security Question ${i + 1}.`);
+        return;
+      }
     }
 
-    // Check 3: Security Question 2 - Headquarters City or Brand Name
-    const isAns2Valid = 
-      ans2.includes('lahore') || 
-      ans2.includes('لاہور') || 
-      ans2.includes('cm') || 
-      ans2.includes('wallet') || 
-      ans2.includes('vault') || 
-      ans2.includes('inventory') || 
-      ans2.includes('property hub') || 
-      ans2.includes('director') || 
-      ans2.includes('master') ||
-      (pendingAdminSession.user.city && ans2.includes(pendingAdminSession.user.city.toLowerCase()));
-
-    if (!isAns2Valid) {
-      setSecurityError('سیکیورٹی سوال 2: بنیادی شہر یا برانڈ کا نام ریکارڈ سے میچ نہیں ہوا۔ (ہنٹ: Lahore یا CM INVENTORY WALLET)');
-      return;
-    }
-
-    // Check 4: Anti-Bot Math Security Challenge
     if (isNaN(userMath) || userMath !== expectedMath) {
-      setSecurityError(`حسابی سیکیورٹی سوال غلط ہے! ${mathProblem.num1} + ${mathProblem.num2} کا درست مجموعہ درج کریں۔`);
+      setSecurityError(`Incorrect math answer. Please enter ${mathProblem.num1} + ${mathProblem.num2}.`);
       return;
     }
 
-    // Success! Administrator verified through multi-step security test
-    setSecurityVerified(true);
-    setIsLoading(true);
+    if (!isOnline) {
+      setSecurityError('An active internet connection is required to verify Administrator Security Questions.');
+      return;
+    }
 
+    setIsLoading(true);
     try {
+      await api.verifyOwnerChallenge(
+        {
+          pin,
+          answers: ownerQuestions.map((q) => ({
+            id: q.id,
+            answer: String(questionAnswers[q.id] || ''),
+          })),
+          math_num1: mathProblem.num1,
+          math_num2: mathProblem.num2,
+          math_answer: userMath,
+        },
+        pendingAdminSession.token
+      );
+
+      setSecurityVerified(true);
       localStorage.setItem('property_hub_token', pendingAdminSession.token);
       localStorage.setItem('property_hub_current_user_id', pendingAdminSession.user.user_id);
       await saveSessionLocally(pendingAdminSession);
 
-      // Brief animation before launching into Admin Console
       setTimeout(() => {
         onLoginSuccess(pendingAdminSession);
       }, 600);
-    } catch (err) {
-      console.error('Failed to save verified session', err);
-      setIsLoading(false);
+    } catch (err: any) {
       setSecurityVerified(false);
+      setIsLoading(false);
+      if (err instanceof ApiError) {
+        setSecurityError(err.message);
+      } else {
+        setSecurityError('Unable to verify security credentials. Please check your connection and try again.');
+      }
     }
   };
 
@@ -498,89 +487,64 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, isOnline }
                         {/* Question 1: Master Secret PIN */}
                         <div>
                           <label className="block text-xs font-bold theme-text-secondary mb-1 flex items-center justify-between">
-                            <span>1. ڈائریکٹر خفیہ سیکیورٹی پن (Master PIN) *</span>
+                            <span>1. Master Security PIN *</span>
                             <span className="text-[10px] font-mono font-bold text-amber-700 dark:text-amber-400 px-1.5 py-0.5 rounded bg-amber-500/10">
-                              4 Digits
+                              Protected
                             </span>
                           </label>
                           <div className="relative">
                             <input
                               type="password"
-                              maxLength={8}
+                              maxLength={12}
                               value={adminSecurityPin}
                               onChange={(e) => setAdminSecurityPin(e.target.value)}
-                              placeholder="4-digit Master Security Key"
+                              placeholder="Enter Master Security PIN"
                               required
                               autoFocus
                               className="w-full px-3.5 py-2.5 theme-bg-subtle border theme-border rounded-xl theme-text-main placeholder:text-stone-400 text-sm font-mono tracking-widest focus:outline-none focus:border-amber-500 transition"
                             />
                           </div>
-                          <span className="text-[10px] theme-text-tertiary mt-1 block">
-                            (ڈیفالٹ ماسٹر کوڈ: 5978 یا 2026)
-                          </span>
                         </div>
 
-                        {/* Question 2: Official Registered Contact / WhatsApp / Email */}
-                        <div>
-                          <label className="block text-xs font-bold theme-text-secondary mb-1">
-                            2. رجسٹرڈ ڈائریکٹر واٹس ایپ یا ای میل ایڈریس *
-                          </label>
-                          <div className="relative">
-                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none theme-text-tertiary">
-                              <Mail className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                        {/* Dynamic Server-Configured Security Questions */}
+                        {ownerQuestions.map((q, idx) => (
+                          <div key={q.id}>
+                            <label className="block text-xs font-bold theme-text-secondary mb-1">
+                              {idx + 2}. {q.question} *
+                            </label>
+                            <div className="relative">
+                              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none theme-text-tertiary">
+                                <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                              </div>
+                              <input
+                                type="password"
+                                value={questionAnswers[q.id] || ''}
+                                onChange={(e) =>
+                                  setQuestionAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                                }
+                                placeholder="Enter security answer"
+                                required
+                                className="w-full pl-9 pr-3.5 py-2.5 theme-bg-subtle border theme-border rounded-xl theme-text-main placeholder:text-stone-400 text-xs sm:text-sm focus:outline-none focus:border-amber-500 transition"
+                              />
                             </div>
-                            <input
-                              type="text"
-                              value={securityAnswer1}
-                              onChange={(e) => setSecurityAnswer1(e.target.value)}
-                              placeholder="مثلاً: sacc5038@gmail.com یا 0308-2665978"
-                              required
-                              className="w-full pl-9 pr-3.5 py-2.5 theme-bg-subtle border theme-border rounded-xl theme-text-main placeholder:text-stone-400 text-xs sm:text-sm focus:outline-none focus:border-amber-500 transition"
-                            />
                           </div>
-                          <span className="text-[10px] theme-text-tertiary mt-1 block">
-                            What is your registered Director Email or WhatsApp number?
-                          </span>
-                        </div>
+                        ))}
 
-                        {/* Question 3: Registered City or Headquarters Brand */}
-                        <div>
-                          <label className="block text-xs font-bold theme-text-secondary mb-1">
-                            3. کمپنی کا رجسٹرڈ ہیڈکوارٹر شہر یا برانڈ نام *
-                          </label>
-                          <div className="relative">
-                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none theme-text-tertiary">
-                              <Building className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                            </div>
-                            <input
-                              type="text"
-                              value={securityAnswer2}
-                              onChange={(e) => setSecurityAnswer2(e.target.value)}
-                              placeholder="مثلاً: Lahore یا CM INVENTORY WALLET"
-                              required
-                              className="w-full pl-9 pr-3.5 py-2.5 theme-bg-subtle border theme-border rounded-xl theme-text-main placeholder:text-stone-400 text-xs sm:text-sm focus:outline-none focus:border-amber-500 transition"
-                            />
-                          </div>
-                          <span className="text-[10px] theme-text-tertiary mt-1 block">
-                            What is your registered City or Agency Brand Name?
-                          </span>
-                        </div>
-
-                        {/* Question 4: Dynamic Math / Anti-Bot Challenge */}
+                        {/* Dynamic Math / Anti-Bot Challenge */}
                         <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20">
                           <label className="block text-xs font-bold text-amber-900 dark:text-amber-200 mb-1.5 flex items-center justify-between">
                             <span className="flex items-center gap-1.5">
                               <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                              <span>4. حسابی سیکیورٹی سوال (Anti-Bot Math Test) *</span>
+                              <span>{ownerQuestions.length + 2}. Anti-Bot Math Verification *</span>
                             </span>
                             <button
                               type="button"
                               onClick={refreshMathChallenge}
                               className="text-[11px] text-amber-700 dark:text-amber-400 hover:underline flex items-center gap-1 font-normal"
-                              title="نیا سوال جنریٹ کریں"
+                              title="Generate new question"
                             >
                               <RefreshCw className="w-3 h-3" />
-                              <span>نیا سوال</span>
+                              <span>New Question</span>
                             </button>
                           </label>
                           <div className="flex items-center gap-3">
@@ -591,32 +555,11 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, isOnline }
                               type="number"
                               value={mathAnswer}
                               onChange={(e) => setMathAnswer(e.target.value)}
-                              placeholder="مجموعہ درج کریں"
+                              placeholder="Enter sum"
                               required
                               className="w-full px-3 py-2 theme-bg-card border theme-border rounded-xl theme-text-main text-sm font-mono font-bold focus:outline-none focus:border-amber-500"
                             />
                           </div>
-                        </div>
-
-                        {/* Security Hint Toggle Button */}
-                        <div className="pt-1">
-                          <button
-                            type="button"
-                            onClick={() => setShowSecurityHint(!showSecurityHint)}
-                            className="text-xs text-amber-700 dark:text-amber-400 hover:underline flex items-center gap-1 font-semibold"
-                          >
-                            <HelpCircle className="w-3.5 h-3.5" />
-                            <span>{showSecurityHint ? 'سیکیورٹی مدد چھپائیں' : 'ڈائریکٹر سیکیورٹی ہنٹ (Hint)?'}</span>
-                          </button>
-
-                          {showSecurityHint && (
-                            <div className="mt-2 p-3 rounded-xl bg-amber-100/70 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-[11px] text-amber-900 dark:text-amber-200 space-y-1 animate-in fade-in">
-                              <p className="font-bold">💡 ڈائریکٹر سیکیورٹی ریکارڈ ہنٹ:</p>
-                              <p>• ماسٹر پن: <strong>5978</strong> (یا 2026)</p>
-                              <p>• رابطہ: <strong>sacc5038@gmail.com</strong> یا <strong>0308-2665978</strong></p>
-                              <p>• بنیادی شہر: <strong>Lahore</strong> / برانڈ: <strong>CM INVENTORY WALLET</strong></p>
-                            </div>
-                          )}
                         </div>
 
                         {securityError && (
@@ -630,9 +573,19 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, isOnline }
                           <button
                             type="button"
                             onClick={() => {
+                              const tokenToRevoke = pendingAdminSession?.token;
                               setPendingAdminSession(null);
                               setSecurityError('');
                               setSecurityVerified(false);
+                              setAdminSecurityPin('');
+                              setQuestionAnswers({});
+                              setMathAnswer('');
+                              if (tokenToRevoke && isOnline) {
+                                fetch('/api/auth/logout', {
+                                  method: 'POST',
+                                  headers: { Authorization: `Bearer ${tokenToRevoke}` },
+                                }).catch(() => {});
+                              }
                             }}
                             className="flex-1 py-2.5 rounded-xl theme-bg-subtle border theme-border text-xs font-semibold theme-text-main hover:bg-black/5 dark:hover:bg-white/5 transition"
                           >

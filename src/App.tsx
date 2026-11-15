@@ -8,13 +8,14 @@ import {
   User, 
   Property, 
   PropertyStatus,
+  PropertyType,
   PropertyImage, 
   AuthSession, 
   ViewMode,
   SystemSettings,
   SponsorAd
 } from './types';
-import { api } from './services/api';
+import { api, ApiError } from './services/api';
 import { 
   saveSessionLocally, 
   getCachedSessionLocally, 
@@ -29,8 +30,16 @@ import { syncService } from './services/syncService';
 import { LoginView } from './views/LoginView';
 import { TopBar } from './components/TopBar';
 import { BottomNav } from './components/BottomNav';
-import { SyncBanner } from './components/SyncBanner';
 import { ProUpgradeModal } from './components/ProUpgradeModal';
+import { AdConsentNotice } from './components/AdConsentNotice';
+import { AdMobBannerSlot } from './components/AdMobBannerSlot';
+import {
+  applyRemoteAdMobConfig,
+  inspectNativeSdkStatus,
+  isNativeAndroidAdMobAvailable,
+  markRemoteAdMobConfigFailed,
+  refreshRemoteAdMobConfig,
+} from './services/admobService';
 import { DashboardView } from './views/DashboardView';
 import { AddPropertyView } from './views/AddPropertyView';
 import { MyPropertiesView } from './views/MyPropertiesView';
@@ -59,7 +68,7 @@ export default function App() {
   const [adsEnabled, setAdsEnabled] = useState<boolean>(true);
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState<boolean>(false);
 
-  // Load system settings & active sponsor ads
+  // Load system settings, active sponsor ads & remote AdMob configuration
   const loadSystemSettings = useCallback(async () => {
     try {
       const res = await api.getSettings();
@@ -69,11 +78,36 @@ export default function App() {
         if (res.sponsor_ads) {
           setSponsorAds(res.sponsor_ads);
         }
+        if (res.admob_config) {
+          applyRemoteAdMobConfig(res.admob_config, res.ads_enabled !== false);
+        } else {
+          await refreshRemoteAdMobConfig({ force: true });
+        }
       }
     } catch (err) {
       console.warn('Failed to load settings', err);
+      markRemoteAdMobConfigFailed('Failed to load system settings');
     }
   }, []);
+
+  // Report native Capacitor Android SDK + AndroidManifest App ID + UMP consent readiness when authenticated
+  const syncNativeSdkReadiness = useCallback(async (hasAuthSession: boolean) => {
+    if (!hasAuthSession || !isNativeAndroidAdMobAvailable()) return;
+    try {
+      const sdkStatus = await inspectNativeSdkStatus();
+      const updated = await api.reportAdMobSdkStatus({
+        sdk_available: sdkStatus.sdkAvailable,
+        sdk_version: sdkStatus.sdkVersion,
+        embedded_app_id: sdkStatus.embeddedAppId,
+        consent_ready: sdkStatus.canRequestAds || sdkStatus.consentStatus !== 'unset',
+      });
+      if (updated?.admob_config) {
+        applyRemoteAdMobConfig(updated.admob_config, adsEnabled);
+      }
+    } catch {
+      // ignore if offline or temporary network glitch
+    }
+  }, [adsEnabled]);
 
   const handleUpgradeSuccess = async (updatedUser: User) => {
     if (session) {
@@ -87,11 +121,13 @@ export default function App() {
     await loadSystemSettings();
   };
 
-  // Monitor online / offline status
+  // Monitor online / offline status & app resume/focus to refresh remote AdMob configuration
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
+      loadSystemSettings();
       if (session) {
+        syncNativeSdkReadiness(true);
         syncService.triggerSync(session.user.user_id).then(() => {
           loadUserProperties(session.user.user_id);
         });
@@ -99,19 +135,59 @@ export default function App() {
     };
     const handleOffline = () => setIsOnline(false);
 
+    const handleResumeOrFocus = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        refreshRemoteAdMobConfig({ force: true }).then((state) => {
+          if (state.status === 'ready') {
+            setAdsEnabled(state.adsEnabled);
+          }
+        });
+        if (session) {
+          syncNativeSdkReadiness(true);
+        }
+      }
+    };
+
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    window.addEventListener('focus', handleResumeOrFocus);
+    document.addEventListener('visibilitychange', handleResumeOrFocus);
+
+    const pollTimer = window.setInterval(() => {
+      if (navigator.onLine) {
+        refreshRemoteAdMobConfig({ force: false }).then((state) => {
+          if (state.status === 'ready') {
+            setAdsEnabled(state.adsEnabled);
+          }
+        });
+      }
+    }, 60_000);
 
     const unsubSync = syncService.subscribe((status) => {
       setPendingSyncCount(status.pendingCount);
     });
 
+    const unsubAuth = syncService.onAuthInvalid(async (_reason, status) => {
+      if (status === 401 || status === 403) {
+        localStorage.removeItem('property_hub_token');
+        localStorage.removeItem('property_hub_current_user_id');
+        await clearSessionLocally();
+        setSession(null);
+        setSelectedProperty(null);
+        setEditingProperty(null);
+      }
+    });
+
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('focus', handleResumeOrFocus);
+      document.removeEventListener('visibilitychange', handleResumeOrFocus);
+      window.clearInterval(pollTimer);
       unsubSync();
+      unsubAuth();
     };
-  }, [session]);
+  }, [session, loadSystemSettings, syncNativeSdkReadiness]);
 
   // Load properties for current user strictly from IndexedDB
   const loadUserProperties = useCallback(async (userId: string) => {
@@ -131,35 +207,73 @@ export default function App() {
       try {
         const cached = await getCachedSessionLocally();
         if (cached && cached.user) {
-          setSession(cached);
+          const isLocallyExpired = cached.expires_at ? new Date(cached.expires_at) <= new Date() : false;
+          if (isLocallyExpired) {
+            localStorage.removeItem('property_hub_token');
+            localStorage.removeItem('property_hub_current_user_id');
+            await clearSessionLocally();
+            await loadSystemSettings();
+            return;
+          }
+
           localStorage.setItem('property_hub_token', cached.token);
           localStorage.setItem('property_hub_current_user_id', cached.user.user_id);
+
+          // When online, verify session token cleanly before starting background sync
+          if (navigator.onLine) {
+            try {
+              const verified = await api.verify();
+              const updatedSession: AuthSession = {
+                ...cached,
+                user: verified.user,
+              };
+              setSession(updatedSession);
+              await saveSessionLocally(updatedSession);
+              if (verified.user.role === 'owner') {
+                setCurrentView('owner_control');
+              }
+              await loadUserProperties(verified.user.user_id);
+              await syncService.refreshPendingCount(verified.user.user_id);
+              await loadSystemSettings();
+              syncNativeSdkReadiness(true);
+              syncService.triggerSync(verified.user.user_id).then(async (res) => {
+                if (res.success) {
+                  await loadUserProperties(verified.user.user_id);
+                }
+              });
+              return;
+            } catch (verifyErr: any) {
+              if (verifyErr instanceof ApiError && (verifyErr.status === 401 || verifyErr.status === 403)) {
+                // Expired or disabled session -> clear auth token cleanly while keeping offline properties intact
+                localStorage.removeItem('property_hub_token');
+                localStorage.removeItem('property_hub_current_user_id');
+                await clearSessionLocally();
+                await loadSystemSettings();
+                return;
+              }
+              // Transient network/server error: fall back smoothly to cached session
+            }
+          }
+
+          setSession(cached);
           if (cached.user.role === 'owner') {
             setCurrentView('owner_control');
           }
           await loadUserProperties(cached.user.user_id);
+          await syncService.refreshPendingCount(cached.user.user_id);
           await loadSystemSettings();
-
-          // If online, perform background sync
-          if (navigator.onLine) {
-            syncService.triggerSync(cached.user.user_id).then(async (res) => {
-              if (res.success) {
-                await loadUserProperties(cached.user.user_id);
-              }
-            });
-          }
         } else {
           // Even if not logged in, fetch settings
           await loadSystemSettings();
         }
       } catch (err) {
-        console.error('Initialization error', err);
+        console.warn('Initialization error', err);
       } finally {
         setIsInitializing(false);
       }
     }
     init();
-  }, [loadUserProperties, loadSystemSettings]);
+  }, [loadUserProperties, loadSystemSettings, syncNativeSdkReadiness]);
 
   const handleLoginSuccess = async (newSession: AuthSession) => {
     setSession(newSession);
@@ -172,6 +286,7 @@ export default function App() {
     await loadSystemSettings();
 
     if (navigator.onLine) {
+      syncNativeSdkReadiness(true);
       syncService.triggerSync(newSession.user.user_id).then(async () => {
         await loadUserProperties(newSession.user.user_id);
       });
@@ -276,6 +391,44 @@ export default function App() {
     }
   };
 
+  const handleUpdatePropertyType = async (
+    propId: string,
+    newPropertyType: PropertyType
+  ) => {
+    if (!session) return;
+    const existing = properties.find((p) => p.property_id === propId);
+    if (!existing) return;
+
+    const now = new Date().toISOString();
+    const historyEntry = {
+      history_id: 'hist_' + Math.random().toString(36).substring(2, 9) + '_' + Date.now(),
+      action: 'Edited' as const,
+      timestamp: now,
+      note: `Property Type updated to ${newPropertyType}`,
+      user_id: session.user.user_id,
+      username: session.user.username,
+    };
+
+    const updatedProp: Property = {
+      ...existing,
+      property_type: newPropertyType,
+      history: [historyEntry, ...(existing.history || [])],
+      updated_at: now,
+      sync_version: existing.sync_version + 1,
+    };
+
+    await savePropertyLocally(updatedProp, true);
+    await loadUserProperties(session.user.user_id);
+
+    if (selectedProperty && selectedProperty.property_id === propId) {
+      setSelectedProperty(updatedProp);
+    }
+
+    if (navigator.onLine) {
+      syncService.triggerSync(session.user.user_id);
+    }
+  };
+
   const handleAddImages = async (propId: string, newImages: PropertyImage[]) => {
     if (!session) return;
     const existing = properties.find((p) => p.property_id === propId);
@@ -350,10 +503,12 @@ export default function App() {
         onOpenUpgradeModal={() => setIsUpgradeModalOpen(true)}
       />
 
-      {/* Online / Offline Sync Banner */}
-      <SyncBanner
-        userId={session.user.user_id}
-        onSyncComplete={() => loadUserProperties(session.user.user_id)}
+      {/* Google UMP / Privacy Consent Choice (Hidden on Login/Register/Add/Edit screens) */}
+      <AdConsentNotice
+        user={session.user}
+        currentView={currentView}
+        hasEditingProperty={Boolean(editingProperty)}
+        adsEnabled={adsEnabled}
       />
 
       {/* Main Dynamic View Content */}
@@ -387,6 +542,7 @@ export default function App() {
             properties={properties}
             sponsorAds={sponsorAds}
             adsEnabled={adsEnabled}
+            isOnline={isOnline}
             onOpenUpgradeModal={() => setIsUpgradeModalOpen(true)}
             onSelectProperty={(prop) => {
               setSelectedProperty(prop);
@@ -438,6 +594,7 @@ export default function App() {
             }}
             onDelete={handleDeleteProperty}
             onUpdateStatus={handleUpdatePropertyStatus}
+            onUpdatePropertyType={handleUpdatePropertyType}
             onAddImages={handleAddImages}
             onDeleteImage={handleDeleteImage}
           />
@@ -449,6 +606,7 @@ export default function App() {
             properties={properties}
             sponsorAds={sponsorAds}
             adsEnabled={adsEnabled}
+            isOnline={isOnline}
             onOpenUpgradeModal={() => setIsUpgradeModalOpen(true)}
             onSelectProperty={(prop) => {
               setSelectedProperty(prop);
@@ -507,6 +665,10 @@ export default function App() {
             user={session.user}
             propertiesCount={properties.length}
             settings={settings || undefined}
+            isOnline={isOnline}
+            pendingSyncCount={pendingSyncCount}
+            onRefreshData={() => loadUserProperties(session.user.user_id)}
+            onOpenSyncStatus={() => setCurrentView('sync_status')}
             onOpenUpgradeModal={() => setIsUpgradeModalOpen(true)}
             onLogout={handleLogout}
             onOpenOwnerControl={() => setCurrentView('owner_control')}
@@ -522,6 +684,15 @@ export default function App() {
             onLogout={handleLogout}
           />
         )}
+
+        {/* Optional AdMob Banner Placement (Disabled by default; guarded against auth/form overlap) */}
+        <AdMobBannerSlot
+          user={session.user}
+          currentView={currentView}
+          hasEditingProperty={Boolean(editingProperty)}
+          adsEnabled={adsEnabled}
+          isOnline={isOnline}
+        />
       </main>
 
       {/* Mobile Bottom Thumb Navigation */}

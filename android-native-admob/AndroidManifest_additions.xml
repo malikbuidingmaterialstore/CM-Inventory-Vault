@@ -1,0 +1,12 @@
+<!-- Merge into android/app/src/main/AndroidManifest.xml -->
+
+<!-- Permissions (inside <manifest>) -->
+<uses-permission android:name="android.permission.INTERNET" />
+<uses-permission android:name="com.google.android.gms.permission.AD_ID" />
+
+<!-- Google AdMob App ID (inside <application>) -->
+<!-- NOTE: Reads @string/admob_app_id from res/values/admob.xml -->
+<!-- Replace with Google Test App ID during testing or real AdMob App ID before release -->
+<meta-data
+    android:name="com.google.android.gms.ads.APPLICATION_ID"
+    android:value="@string/admob_app_id" />

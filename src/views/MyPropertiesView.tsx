@@ -3,6 +3,8 @@ import { Property, PropertyStatus, User, SponsorAd } from '../types';
 import { SponsorAdBanner } from '../components/SponsorAdBanner';
 import { 
   Building2, 
+  Home,
+  Layers,
   Search, 
   Filter, 
   MapPin, 
@@ -29,6 +31,8 @@ import {
 } from 'lucide-react';
 import { formatPKR, formatDate } from '../utils/formatters';
 import { PriceRangeFilter } from '../components/PriceRangeFilter';
+import { AdMobNativeCard } from '../components/AdMobNativeCard';
+import { getNativeAdSlotIndex, shouldShowNativeAdAfterIndex, useRemoteAdMobConfig } from '../services/admobService';
 
 interface MyPropertiesViewProps {
   user: User;
@@ -40,6 +44,7 @@ interface MyPropertiesViewProps {
   onUpdateStatus: (propertyId: string, status: PropertyStatus, note?: string) => Promise<void>;
   sponsorAds?: SponsorAd[];
   adsEnabled?: boolean;
+  isOnline?: boolean;
   onOpenUpgradeModal?: () => void;
 }
 
@@ -53,8 +58,13 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
   onUpdateStatus,
   sponsorAds,
   adsEnabled = true,
+  isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true,
   onOpenUpgradeModal,
 }) => {
+  const remoteAdMobState = useRemoteAdMobConfig();
+  const adFrequency = remoteAdMobState.config.native_ad_frequency;
+  // Property Type filter state: 'All' | 'House' | 'Plot'
+  const [propertyTypeFilter, setPropertyTypeFilter] = useState<'All' | 'House' | 'Plot'>('All');
   // Status filter state: 'All' | 'Available' | 'On Hold' | 'Sold'
   const [filterStatus, setFilterStatus] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -78,10 +88,12 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
     return () => document.removeEventListener('click', handleOutside);
   }, []);
 
-  // Compute status counts for the tabs: All, Available, On Hold, Sold
+  // Compute status & property type counts
   const counts = useMemo(() => {
     return {
       all: properties.length,
+      houses: properties.filter((p) => p.property_type === 'House').length,
+      plots: properties.filter((p) => p.property_type === 'Plot').length,
       available: properties.filter((p) => p.status === 'Available').length,
       onHold: properties.filter((p) => p.status === 'On Hold').length,
       sold: properties.filter((p) => p.status === 'Sold').length,
@@ -104,7 +116,11 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
   }, [minPrice, maxPrice]);
 
   const isPriceFilterActive = minPrice !== '' || maxPrice !== '';
-  const hasAnyFilterActive = filterStatus !== 'All' || isPriceFilterActive || searchQuery.trim().length > 0;
+  const hasAnyFilterActive =
+    propertyTypeFilter !== 'All' ||
+    filterStatus !== 'All' ||
+    isPriceFilterActive ||
+    searchQuery.trim().length > 0;
 
   // Maximum price detected in user's listing dataset for visual slider scaling
   const highestPropertyPrice = useMemo(() => {
@@ -117,6 +133,10 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
   const filteredProperties = useMemo(() => {
     return properties
       .filter((p) => {
+        // Property Type filter: All Properties, Houses, Plots
+        if (propertyTypeFilter === 'House' && p.property_type !== 'House') return false;
+        if (propertyTypeFilter === 'Plot' && p.property_type !== 'Plot') return false;
+
         // Status filter: Available, Sold, On Hold, or All
         if (filterStatus !== 'All' && p.status !== filterStatus) return false;
         
@@ -139,6 +159,7 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
             p.town.toLowerCase().includes(q) ||
             p.plot_size.toLowerCase().includes(q) ||
             p.status.toLowerCase().includes(q) ||
+            (p.property_type ? p.property_type.toLowerCase().includes(q) : false) ||
             p.notes.toLowerCase().includes(q);
           if (!matches) return false;
         }
@@ -151,7 +172,7 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
         if (sortBy === 'plot') return a.plot_number.localeCompare(b.plot_number, undefined, { numeric: true });
         return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
       });
-  }, [properties, filterStatus, minPrice, maxPrice, searchQuery, sortBy]);
+  }, [properties, propertyTypeFilter, filterStatus, minPrice, maxPrice, searchQuery, sortBy]);
 
   // Clear only price filter
   const handleClearPriceFilter = () => {
@@ -161,6 +182,7 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
 
   // Clear all filters
   const handleClearAllFilters = () => {
+    setPropertyTypeFilter('All');
     setFilterStatus('All');
     setMinPrice('');
     setMaxPrice('');
@@ -257,6 +279,54 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
               <option value="priceDesc" className="theme-bg-card theme-text-main">Price: High to Low</option>
               <option value="plot" className="theme-bg-card theme-text-main">Plot Number</option>
             </select>
+          </div>
+        </div>
+
+        {/* Property Type Filter Bar: All Properties / Houses / Plots */}
+        <div className="pt-2 border-t theme-border">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+            <span className="text-[11px] font-semibold theme-text-tertiary uppercase tracking-wider mr-1 hidden sm:inline">
+              Type:
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setPropertyTypeFilter('All')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition border ${
+                propertyTypeFilter === 'All'
+                  ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                  : 'theme-bg-subtle theme-text-secondary theme-border hover:theme-text-main'
+              }`}
+            >
+              <Building2 className="w-3.5 h-3.5" />
+              <span>All Properties ({counts.all})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPropertyTypeFilter('House')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition border ${
+                propertyTypeFilter === 'House'
+                  ? 'bg-amber-600 text-white border-amber-600 shadow-xs font-bold'
+                  : 'theme-bg-subtle theme-text-secondary theme-border hover:theme-text-main'
+              }`}
+            >
+              <Home className="w-3.5 h-3.5" />
+              <span>Houses ({counts.houses})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPropertyTypeFilter('Plot')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition border ${
+                propertyTypeFilter === 'Plot'
+                  ? 'bg-amber-600 text-white border-amber-600 shadow-xs font-bold'
+                  : 'theme-bg-subtle theme-text-secondary theme-border hover:theme-text-main'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Plots ({counts.plots})</span>
+            </button>
           </div>
         </div>
 
@@ -375,6 +445,21 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
           <div className="flex flex-wrap items-center gap-2 pt-2 border-t theme-border text-xs">
             <span className="text-[11px] theme-text-secondary font-medium">Active filters:</span>
 
+            {/* Property Type Filter Tag */}
+            {propertyTypeFilter !== 'All' && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg theme-bg-subtle theme-text-main border theme-border text-xs">
+                <span>Type: <strong className="text-amber-700 dark:text-amber-400">{propertyTypeFilter === 'House' ? 'Houses' : 'Plots'}</strong></span>
+                <button
+                  type="button"
+                  onClick={() => setPropertyTypeFilter('All')}
+                  className="theme-text-tertiary hover:theme-text-main"
+                  title="Remove property type filter"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+
             {/* Status Filter Tag */}
             {filterStatus !== 'All' && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg theme-bg-subtle theme-text-main border theme-border text-xs">
@@ -438,6 +523,9 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
           <div>
             Showing <span className="font-bold theme-text-main font-mono">{filteredProperties.length}</span> of{' '}
             <span className="font-mono theme-text-main">{properties.length}</span> properties
+            {propertyTypeFilter !== 'All' && (
+              <span> (<strong className="text-amber-700 dark:text-amber-400">{propertyTypeFilter === 'House' ? 'Houses' : 'Plots'}</strong>)</span>
+            )}
             {filterStatus !== 'All' && <span> under <strong className="text-amber-700 dark:text-amber-400">{filterStatus}</strong></span>}
             {isPriceFilterActive && <span> in price range (<strong className="text-amber-700 dark:text-amber-400">{priceRangeSummary}</strong>)</span>}
           </div>
@@ -467,6 +555,7 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
             {hasAnyFilterActive ? (
               <>
                 No property records match your current filters
+                {propertyTypeFilter !== 'All' && <span> (Type: <strong>{propertyTypeFilter === 'House' ? 'Houses' : 'Plots'}</strong>)</span>}
                 {filterStatus !== 'All' && <span> (Status: <strong>{filterStatus}</strong>)</span>}
                 {isPriceFilterActive && <span> (Price: <strong>{priceRangeSummary}</strong>)</span>}
                 {searchQuery.trim() && <span> matching "<strong>{searchQuery}</strong>"</span>}.
@@ -496,7 +585,7 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredProperties.map((prop) => {
+          {filteredProperties.map((prop, idx) => {
             const priceInfo = formatPKR(prop.price);
             const hasImages = prop.images && prop.images.length > 0;
             const hasVideos = (prop.videos && prop.videos.length > 0) || (prop.tiktok_links && prop.tiktok_links.length > 0);
@@ -504,9 +593,9 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
             const isMenuOpen = activeMenuPropId === prop.property_id;
 
             return (
-              <div
-                key={prop.property_id}
-                onClick={() => onSelectProperty(prop)}
+              <React.Fragment key={prop.property_id}>
+                <div
+                  onClick={() => onSelectProperty(prop)}
                 className={`group theme-bg-card hover:theme-bg-subtle border rounded-2xl overflow-hidden cursor-pointer transition-all duration-200 theme-shadow flex flex-col justify-between relative ${
                   isSold 
                     ? 'border-rose-300 dark:border-rose-900/40 hover:border-rose-400' 
@@ -670,6 +759,29 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
                     }`}>
                       {prop.listing_type === 'Rent' ? 'RENT' : 'SALE'}
                     </span>
+                    {prop.property_type ? (
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded shadow-xs uppercase ${
+                          prop.property_type === 'House'
+                            ? 'bg-emerald-700 text-white'
+                            : 'bg-sky-700 text-white'
+                        }`}
+                      >
+                        {prop.property_type}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEdit(prop);
+                        }}
+                        className="text-[10px] font-bold px-2 py-0.5 rounded shadow-xs bg-amber-500 hover:bg-amber-600 text-white"
+                        title="Older record without Property Type — click to update"
+                      >
+                        Set Type
+                      </button>
+                    )}
                     <span className="bg-black/75 backdrop-blur-md text-white text-[11px] font-bold px-2 py-0.5 rounded">
                       {prop.plot_size}
                     </span>
@@ -692,7 +804,7 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
                     </h2>
 
                     <div className="text-[11px] theme-text-secondary mt-1 line-clamp-2">
-                      {prop.notes || `${prop.plot_size} ${prop.plot_type} plot located in ${prop.society}, ${prop.town}.`}
+                      {prop.notes || `${prop.plot_size} ${prop.plot_type} ${prop.property_type ? prop.property_type.toLowerCase() : 'property'} located in ${prop.society}, ${prop.town}.`}
                     </div>
                   </div>
 
@@ -733,6 +845,17 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
                   </div>
                 </div>
               </div>
+                {shouldShowNativeAdAfterIndex(idx, adFrequency) && (
+                  <AdMobNativeCard
+                    user={user}
+                    slotIndex={getNativeAdSlotIndex(idx, adFrequency)}
+                    adsEnabled={adsEnabled}
+                    isOnline={isOnline}
+                    onOpenUpgradeModal={onOpenUpgradeModal}
+                    className="col-span-full"
+                  />
+                )}
+              </React.Fragment>
             );
           })}
         </div>

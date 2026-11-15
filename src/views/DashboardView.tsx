@@ -363,8 +363,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </div>
                     )}
 
-                    {/* Status Badge */}
-                    <div className="absolute top-2.5 left-2.5">
+                    {/* Status & Property Type Badges */}
+                    <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
                       <span
                         className={`text-[11px] font-bold font-mono px-2.5 py-0.5 rounded-md shadow-xs uppercase tracking-wide ${
                           prop.status === 'Available'
@@ -376,6 +376,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       >
                         {prop.status === 'Sold' ? 'SOLD' : prop.status}
                       </span>
+                      {prop.property_type && (
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-md shadow-xs uppercase ${
+                            prop.property_type === 'House'
+                              ? 'bg-amber-600 text-white'
+                              : 'bg-sky-700 text-white'
+                          }`}
+                        >
+                          {prop.property_type}
+                        </span>
+                      )}
                     </div>
 
                     {/* Video indicator */}

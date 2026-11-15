@@ -111,10 +111,13 @@ export interface PropertyTikTokLink {
 
 export type PropertyListingType = 'Sale' | 'Rent';
 
+export type PropertyType = 'House' | 'Plot';
+
 export interface Property {
   property_id: string;
   user_id: string;
   listing_type?: PropertyListingType; // 'Sale' or 'Rent'
+  property_type?: PropertyType; // 'House' or 'Plot'
   society: string;
   town: string;
   phase: string;
@@ -169,6 +172,20 @@ export interface ActivityLog {
   timestamp: string;
 }
 
+export interface AdMobRemoteConfig {
+  production_ads_enabled: boolean;
+  native_ad_unit_id: string;
+  banner_ad_unit_id: string;
+  banner_ads_enabled: boolean;
+  native_ad_frequency: number;
+  embedded_app_id: string;
+  native_sdk_verified?: boolean;
+  native_sdk_version?: string;
+  consent_sdk_verified?: boolean;
+  updated_at?: string;
+  updated_by?: string;
+}
+
 export interface SystemSettings {
   office_name: string;
   currency: string;
@@ -183,6 +200,7 @@ export interface SystemSettings {
   ads_enabled?: boolean;
   google_ad_client?: string;
   google_ad_slot?: string;
+  admob_config?: AdMobRemoteConfig;
   sponsor_ads?: SponsorAd[];
   pro_features_description?: string;
   payment_instructions?: string;
@@ -193,6 +211,23 @@ export interface AuthSession {
   user: User;
   token: string;
   expires_at: string;
+}
+
+export interface OwnerSecurityQuestionInfo {
+  id: string;
+  question: string;
+  has_answer: boolean;
+  updated_at?: string;
+}
+
+export interface OwnerSecurityStatus {
+  owner_username: string;
+  owner_email: string;
+  password_customized: boolean;
+  pin_customized: boolean;
+  questions_customized: boolean;
+  questions: OwnerSecurityQuestionInfo[];
+  updated_at?: string;
 }
 
 export type ViewMode = 
@@ -209,3 +244,4 @@ export type ViewMode =
   | 'sync_status'
   | 'my_account'
   | 'owner_control';
+

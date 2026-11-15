@@ -20,10 +20,14 @@ import {
   CheckCircle2,
   ArrowRight,
   Zap,
-  MessageSquare
+  MessageSquare,
+  RefreshCw,
+  CloudLightning
 } from 'lucide-react';
 import { formatDate } from '../utils/formatters';
 import { useTheme } from '../context/ThemeContext';
+import { AdConsentChoice, getStoredAdConsent, setStoredAdConsent } from '../services/admobService';
+import { syncService } from '../services/syncService';
 
 interface MyAccountViewProps {
   user: User;
@@ -32,6 +36,10 @@ interface MyAccountViewProps {
   onOpenOwnerControl: () => void;
   onOpenUpgradeModal?: () => void;
   settings?: SystemSettings;
+  isOnline?: boolean;
+  pendingSyncCount?: number;
+  onRefreshData?: () => void;
+  onOpenSyncStatus?: () => void;
 }
 
 export const MyAccountView: React.FC<MyAccountViewProps> = ({
@@ -41,8 +49,41 @@ export const MyAccountView: React.FC<MyAccountViewProps> = ({
   onOpenOwnerControl,
   onOpenUpgradeModal,
   settings,
+  isOnline = true,
+  pendingSyncCount = 0,
+  onRefreshData,
+  onOpenSyncStatus,
 }) => {
   const { theme, setTheme, eyeShield, toggleEyeShield, isNight } = useTheme();
+  const [adConsent, setAdConsent] = useState<AdConsentChoice>(() => getStoredAdConsent());
+  const [isManualSyncing, setIsManualSyncing] = useState(false);
+  const [manualSyncFeedback, setManualSyncFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
+
+  const handleConsentUpdate = (choice: 'personalized' | 'non_personalized') => {
+    setStoredAdConsent(choice);
+    setAdConsent(choice);
+  };
+
+  const handleManualSyncNow = async () => {
+    if (isManualSyncing) return;
+    if (!isOnline) {
+      setManualSyncFeedback({
+        text: 'Device is offline. Changes are safely saved locally and will sync automatically when online.',
+        isError: true,
+      });
+      return;
+    }
+    setIsManualSyncing(true);
+    setManualSyncFeedback(null);
+    const res = await syncService.triggerSync(user.user_id);
+    setIsManualSyncing(false);
+    if (res.success) {
+      setManualSyncFeedback({ text: 'Cloud synchronization completed successfully.' });
+      if (onRefreshData) onRefreshData();
+    } else {
+      setManualSyncFeedback({ text: res.error || 'Sync paused. Will retry automatically.', isError: true });
+    }
+  };
 
   return (
     <div className="max-w-3xl mx-auto px-3 sm:px-4 py-4 sm:py-6 pb-28 space-y-4 sm:space-y-6">
@@ -261,6 +302,45 @@ export const MyAccountView: React.FC<MyAccountViewProps> = ({
               <span>Upgrade to Paid Ad-Free Version</span>
               <ArrowRight className="w-4 h-4" />
             </button>
+
+            {/* AdMob Consent & Personalization Choice */}
+            <div className="pt-3 border-t border-sky-200/70 dark:border-sky-800/50 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold theme-text-main flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Google AdMob Privacy Preference</span>
+                </span>
+                <span className="text-[10px] font-mono theme-text-secondary">
+                  {adConsent === 'personalized'
+                    ? 'Personalized'
+                    : 'Non-Personalized'}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleConsentUpdate('non_personalized')}
+                  className={`py-2 px-2.5 rounded-xl text-[11px] font-semibold border transition ${
+                    adConsent !== 'personalized'
+                      ? 'bg-sky-600 text-white border-sky-600'
+                      : 'theme-bg-card theme-border theme-text-secondary hover:theme-text-main'
+                  }`}
+                >
+                  Non-Personalized Ads
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleConsentUpdate('personalized')}
+                  className={`py-2 px-2.5 rounded-xl text-[11px] font-semibold border transition ${
+                    adConsent === 'personalized'
+                      ? 'bg-amber-600 text-white border-amber-600'
+                      : 'theme-bg-card theme-border theme-text-secondary hover:theme-text-main'
+                  }`}
+                >
+                  Personalized Ads
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -317,6 +397,62 @@ export const MyAccountView: React.FC<MyAccountViewProps> = ({
               IndexedDB Storage Sync
             </span>
           </div>
+        </div>
+
+        {/* Cloud Synchronization Controls (Accessible from Settings) */}
+        <div className="p-4 rounded-2xl theme-bg-subtle border theme-border space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <div className="p-2 rounded-xl bg-teal-100 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800 shrink-0">
+                <CloudLightning className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-xs font-bold theme-text-main">
+                  Cloud Data Synchronization
+                </div>
+                <div className="text-[11px] theme-text-secondary mt-0.5">
+                  {!isOnline
+                    ? `Offline Mode (${pendingSyncCount} pending change${pendingSyncCount === 1 ? '' : 's'} queued locally)`
+                    : pendingSyncCount > 0
+                    ? `${pendingSyncCount} local change${pendingSyncCount === 1 ? '' : 's'} ready to sync`
+                    : 'Automatic background sync is active and up to date'}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {onOpenSyncStatus && (
+                <button
+                  type="button"
+                  onClick={onOpenSyncStatus}
+                  className="px-3 py-2 rounded-xl theme-bg-card border theme-border text-[11px] font-semibold theme-text-secondary hover:theme-text-main transition"
+                >
+                  Sync Queue
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleManualSyncNow}
+                disabled={isManualSyncing || !isOnline}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shadow-xs active:scale-95 disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isManualSyncing ? 'animate-spin' : ''}`} />
+                <span>{isManualSyncing ? 'Syncing...' : 'Sync Now'}</span>
+              </button>
+            </div>
+          </div>
+
+          {manualSyncFeedback && (
+            <div
+              className={`p-2.5 rounded-xl text-[11px] font-medium border ${
+                manualSyncFeedback.isError
+                  ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+                  : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
+              }`}
+            >
+              {manualSyncFeedback.text}
+            </div>
+          )}
         </div>
 
         {/* Account Security Policy */}
