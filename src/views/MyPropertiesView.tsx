@@ -31,6 +31,8 @@ import {
 } from 'lucide-react';
 import { formatPKR, formatDate } from '../utils/formatters';
 import { PriceRangeFilter } from '../components/PriceRangeFilter';
+import { MultiSelectFilter } from '../components/MultiSelectFilter';
+import { extractFilterOptions, filterProperties } from '../utils/propertyFilters';
 import { AdMobNativeCard } from '../components/AdMobNativeCard';
 import { getNativeAdSlotIndex, shouldShowNativeAdAfterIndex, useRemoteAdMobConfig } from '../services/admobService';
 
@@ -75,6 +77,19 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
   const [maxPrice, setMaxPrice] = useState<number | ''>('');
   const [showPricePanel, setShowPricePanel] = useState<boolean>(true);
 
+  // Advanced Multiple Selection Filter states
+  const [showMultiFilters, setShowMultiFilters] = useState<boolean>(true);
+  const [selectedSocieties, setSelectedSocieties] = useState<string[]>([]);
+  const [societySearchText, setSocietySearchText] = useState('');
+  const [selectedBlocks, setSelectedBlocks] = useState<string[]>([]);
+  const [blockSearchText, setBlockSearchText] = useState('');
+  const [selectedMarlas, setSelectedMarlas] = useState<string[]>([]);
+  const [marlaSearchText, setMarlaSearchText] = useState('');
+  const [selectedFiles, setSelectedFiles] = useState<string[]>([]);
+  const [fileSearchText, setFileSearchText] = useState('');
+  const [selectedInstallments, setSelectedInstallments] = useState<string[]>([]);
+  const [installmentSearchText, setInstallmentSearchText] = useState('');
+
   // Menu & Confirmation States
   const [activeMenuPropId, setActiveMenuPropId] = useState<string | null>(null);
   const [soldModalProp, setSoldModalProp] = useState<Property | null>(null);
@@ -115,11 +130,26 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
     return 'All Prices';
   }, [minPrice, maxPrice]);
 
+  const filterOptions = useMemo(() => extractFilterOptions(properties), [properties]);
+
+  const multiFilterCount =
+    selectedSocieties.length +
+    selectedBlocks.length +
+    selectedMarlas.length +
+    selectedFiles.length +
+    selectedInstallments.length +
+    (societySearchText.trim() ? 1 : 0) +
+    (blockSearchText.trim() ? 1 : 0) +
+    (marlaSearchText.trim() ? 1 : 0) +
+    (fileSearchText.trim() ? 1 : 0) +
+    (installmentSearchText.trim() ? 1 : 0);
+
   const isPriceFilterActive = minPrice !== '' || maxPrice !== '';
   const hasAnyFilterActive =
     propertyTypeFilter !== 'All' ||
     filterStatus !== 'All' ||
     isPriceFilterActive ||
+    multiFilterCount > 0 ||
     searchQuery.trim().length > 0;
 
   // Maximum price detected in user's listing dataset for visual slider scaling
@@ -129,50 +159,51 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
     return Math.max(maxVal, 20000000);
   }, [properties]);
 
-  // Filter & Search strictly inside user's isolated properties
+  // Filter & Search strictly inside user's isolated properties (without duplication)
   const filteredProperties = useMemo(() => {
-    return properties
-      .filter((p) => {
-        // Property Type filter: All Properties, Houses, Plots
-        if (propertyTypeFilter === 'House' && p.property_type !== 'House') return false;
-        if (propertyTypeFilter === 'Plot' && p.property_type !== 'Plot') return false;
+    const matched = filterProperties(properties, {
+      propertyTypeFilter,
+      statusFilter: filterStatus,
+      minPrice,
+      maxPrice,
+      selectedSocieties,
+      societySearchText,
+      selectedBlocks,
+      blockSearchText,
+      selectedMarlas,
+      marlaSearchText,
+      selectedFiles,
+      fileSearchText,
+      selectedInstallments,
+      installmentSearchText,
+      searchQuery,
+    });
 
-        // Status filter: Available, Sold, On Hold, or All
-        if (filterStatus !== 'All' && p.status !== filterStatus) return false;
-        
-        // Price Range filter: minPrice and maxPrice
-        if (minPrice !== '' && Number(minPrice) > 0) {
-          if (p.price < Number(minPrice)) return false;
-        }
-        if (maxPrice !== '' && Number(maxPrice) > 0) {
-          if (p.price > Number(maxPrice)) return false;
-        }
-
-        // Search query filter
-        if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase().trim();
-          const matches =
-            p.society.toLowerCase().includes(q) ||
-            p.plot_number.toLowerCase().includes(q) ||
-            p.block.toLowerCase().includes(q) ||
-            p.phase.toLowerCase().includes(q) ||
-            p.town.toLowerCase().includes(q) ||
-            p.plot_size.toLowerCase().includes(q) ||
-            p.status.toLowerCase().includes(q) ||
-            (p.property_type ? p.property_type.toLowerCase().includes(q) : false) ||
-            p.notes.toLowerCase().includes(q);
-          if (!matches) return false;
-        }
-
-        return true;
-      })
-      .sort((a, b) => {
-        if (sortBy === 'priceAsc') return a.price - b.price;
-        if (sortBy === 'priceDesc') return b.price - a.price;
-        if (sortBy === 'plot') return a.plot_number.localeCompare(b.plot_number, undefined, { numeric: true });
-        return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
-      });
-  }, [properties, propertyTypeFilter, filterStatus, minPrice, maxPrice, searchQuery, sortBy]);
+    return [...matched].sort((a, b) => {
+      if (sortBy === 'priceAsc') return a.price - b.price;
+      if (sortBy === 'priceDesc') return b.price - a.price;
+      if (sortBy === 'plot') return a.plot_number.localeCompare(b.plot_number, undefined, { numeric: true });
+      return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+    });
+  }, [
+    properties,
+    propertyTypeFilter,
+    filterStatus,
+    minPrice,
+    maxPrice,
+    selectedSocieties,
+    societySearchText,
+    selectedBlocks,
+    blockSearchText,
+    selectedMarlas,
+    marlaSearchText,
+    selectedFiles,
+    fileSearchText,
+    selectedInstallments,
+    installmentSearchText,
+    searchQuery,
+    sortBy,
+  ]);
 
   // Clear only price filter
   const handleClearPriceFilter = () => {
@@ -187,6 +218,16 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
     setMinPrice('');
     setMaxPrice('');
     setSearchQuery('');
+    setSelectedSocieties([]);
+    setSocietySearchText('');
+    setSelectedBlocks([]);
+    setBlockSearchText('');
+    setSelectedMarlas([]);
+    setMarlaSearchText('');
+    setSelectedFiles([]);
+    setFileSearchText('');
+    setSelectedInstallments([]);
+    setInstallmentSearchText('');
   };
 
   // Confirm Mark as Sold
@@ -424,6 +465,115 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
           </div>
         </div>
 
+        {/* Advanced Multiple Selection Filters (Blocks, Marla, Societies, Files, Installments) */}
+        <div className="pt-2 border-t theme-border space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setShowMultiFilters((prev) => !prev)}
+              className="flex items-center gap-2 text-xs font-bold theme-text-main hover:text-amber-700 dark:hover:text-amber-400 transition"
+            >
+              <Filter className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+              <span>Multiple Selection Filters (Blocks, Marla, Societies, Files, Installments)</span>
+              {multiFilterCount > 0 && (
+                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-800 dark:text-amber-300">
+                  {multiFilterCount} active
+                </span>
+              )}
+              {showMultiFilters ? (
+                <ChevronUp className="w-3.5 h-3.5 theme-text-tertiary" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5 theme-text-tertiary" />
+              )}
+            </button>
+
+            {multiFilterCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedSocieties([]);
+                  setSocietySearchText('');
+                  setSelectedBlocks([]);
+                  setBlockSearchText('');
+                  setSelectedMarlas([]);
+                  setMarlaSearchText('');
+                  setSelectedFiles([]);
+                  setFileSearchText('');
+                  setSelectedInstallments([]);
+                  setInstallmentSearchText('');
+                }}
+                className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline"
+              >
+                Clear Multi-Filters
+              </button>
+            )}
+          </div>
+
+          {showMultiFilters && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
+              <MultiSelectFilter
+                label="Select Multiple Societies"
+                placeholder="Type or tap societies..."
+                options={filterOptions.societies}
+                selectedValues={selectedSocieties}
+                onChangeSelected={setSelectedSocieties}
+                searchText={societySearchText}
+                onChangeSearchText={setSocietySearchText}
+                accentColor="sky"
+                testId="mylistings-filter-societies"
+              />
+
+              <MultiSelectFilter
+                label="Select Multiple Blocks"
+                placeholder="Type or tap blocks..."
+                options={filterOptions.blocks}
+                selectedValues={selectedBlocks}
+                onChangeSelected={setSelectedBlocks}
+                searchText={blockSearchText}
+                onChangeSearchText={setBlockSearchText}
+                accentColor="amber"
+                testId="mylistings-filter-blocks"
+              />
+
+              <MultiSelectFilter
+                label="Select Multiple Marla"
+                placeholder="Type or tap marla sizes..."
+                options={filterOptions.marlas}
+                selectedValues={selectedMarlas}
+                onChangeSelected={setSelectedMarlas}
+                searchText={marlaSearchText}
+                onChangeSearchText={setMarlaSearchText}
+                accentColor="emerald"
+                testId="mylistings-filter-marla"
+              />
+
+              <MultiSelectFilter
+                label="Select Files"
+                placeholder="Type or tap file types..."
+                options={filterOptions.files}
+                selectedValues={selectedFiles}
+                onChangeSelected={setSelectedFiles}
+                searchText={fileSearchText}
+                onChangeSearchText={setFileSearchText}
+                accentColor="sky"
+                testId="mylistings-filter-files"
+              />
+
+              <MultiSelectFilter
+                label="Select Installments"
+                placeholder="Type or tap installments..."
+                options={filterOptions.installments}
+                selectedValues={selectedInstallments}
+                onChangeSelected={setSelectedInstallments}
+                searchText={installmentSearchText}
+                onChangeSearchText={setInstallmentSearchText}
+                accentColor="emerald"
+                testId="mylistings-filter-installments"
+              />
+            </div>
+          )}
+        </div>
+
         {/* Range-Based Price Filter Component */}
         {showPricePanel && (
           <div className="pt-2 animate-in fade-in slide-in-from-top-1">
@@ -474,6 +624,81 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
                 </button>
               </span>
             )}
+
+            {/* Selected Society Chips */}
+            {selectedSocieties.map((soc) => (
+              <span key={`soc-${soc}`} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/10 text-sky-900 dark:text-sky-200 border border-sky-500/30 text-xs">
+                <span>Society: <strong>{soc}</strong></span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedSocieties((prev) => prev.filter((x) => x !== soc))}
+                  className="hover:opacity-75"
+                  title={`Remove ${soc}`}
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
+
+            {/* Selected Block Chips */}
+            {selectedBlocks.map((blk) => (
+              <span key={`blk-${blk}`} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-900 dark:text-amber-200 border border-amber-500/30 text-xs">
+                <span>Block: <strong>{blk}</strong></span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedBlocks((prev) => prev.filter((x) => x !== blk))}
+                  className="hover:opacity-75"
+                  title={`Remove ${blk}`}
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
+
+            {/* Selected Marla Chips */}
+            {selectedMarlas.map((marla) => (
+              <span key={`mrl-${marla}`} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-900 dark:text-emerald-200 border border-emerald-500/30 text-xs">
+                <span>Size: <strong>{marla}</strong></span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedMarlas((prev) => prev.filter((x) => x !== marla))}
+                  className="hover:opacity-75"
+                  title={`Remove ${marla}`}
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
+
+            {/* Selected File Chips */}
+            {selectedFiles.map((fl) => (
+              <span key={`file-${fl}`} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/10 text-sky-900 dark:text-sky-200 border border-sky-500/30 text-xs">
+                <span>File: <strong>{fl}</strong></span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedFiles((prev) => prev.filter((x) => x !== fl))}
+                  className="hover:opacity-75"
+                  title={`Remove ${fl}`}
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
+
+            {/* Selected Installment Chips */}
+            {selectedInstallments.map((inst) => (
+              <span key={`inst-${inst}`} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-900 dark:text-emerald-200 border border-emerald-500/30 text-xs">
+                <span>Installments: <strong>{inst}</strong></span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedInstallments((prev) => prev.filter((x) => x !== inst))}
+                  className="hover:opacity-75"
+                  title={`Remove ${inst}`}
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
 
             {/* Price Filter Tag */}
             {isPriceFilterActive && (
@@ -806,6 +1031,21 @@ export const MyPropertiesView: React.FC<MyPropertiesViewProps> = ({
                     <div className="text-[11px] theme-text-secondary mt-1 line-clamp-2">
                       {prop.notes || `${prop.plot_size} ${prop.plot_type} ${prop.property_type ? prop.property_type.toLowerCase() : 'property'} located in ${prop.society}, ${prop.town}.`}
                     </div>
+
+                    {(prop.file_type || prop.installment_plan) && (
+                      <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                        {prop.file_type && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-500/30">
+                            {prop.file_type}
+                          </span>
+                        )}
+                        {prop.installment_plan && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">
+                            {prop.installment_plan}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="mt-3.5 pt-3 border-t theme-border flex items-center justify-between gap-2">

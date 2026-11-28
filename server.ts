@@ -136,6 +136,8 @@ interface PropertyRecord {
   plot_number: string;
   plot_size: string;
   plot_type: string;
+  file_type?: string;
+  installment_plan?: string;
   price: number;
   asking_price?: number;
   min_price?: number;
@@ -1129,6 +1131,8 @@ app.post('/api/properties', authenticate, (req: Request, res: Response) => {
     plot_number,
     plot_size,
     plot_type,
+    file_type,
+    installment_plan,
     price,
     asking_price,
     min_price,
@@ -1205,6 +1209,8 @@ app.post('/api/properties', authenticate, (req: Request, res: Response) => {
     plot_number: String(plot_number).trim(),
     plot_size: String(plot_size || '5 Marla').trim(),
     plot_type: String(plot_type || 'Residential').trim(),
+    ...(file_type ? { file_type: String(file_type).trim() } : {}),
+    ...(installment_plan ? { installment_plan: String(installment_plan).trim() } : {}),
     price: Number(price) || 0,
     asking_price: asking_price !== undefined ? Number(asking_price) : Number(price) || 0,
     min_price: min_price !== undefined ? Number(min_price) : undefined,
@@ -1282,6 +1288,8 @@ app.put('/api/properties/:id', authenticate, (req: Request, res: Response) => {
     plot_number,
     plot_size,
     plot_type,
+    file_type,
+    installment_plan,
     price,
     asking_price,
     min_price,
@@ -1320,6 +1328,8 @@ app.put('/api/properties/:id', authenticate, (req: Request, res: Response) => {
     plot_number: plot_number !== undefined ? String(plot_number).trim() : existing.plot_number,
     plot_size: plot_size !== undefined ? String(plot_size).trim() : existing.plot_size,
     plot_type: plot_type !== undefined ? String(plot_type).trim() : existing.plot_type,
+    ...(file_type !== undefined ? { file_type: String(file_type).trim() || undefined } : {}),
+    ...(installment_plan !== undefined ? { installment_plan: String(installment_plan).trim() || undefined } : {}),
     price: price !== undefined ? Number(price) : existing.price,
     asking_price: asking_price !== undefined ? Number(asking_price) : (price !== undefined ? Number(price) : existing.asking_price),
     min_price: min_price !== undefined ? Number(min_price) : existing.min_price,

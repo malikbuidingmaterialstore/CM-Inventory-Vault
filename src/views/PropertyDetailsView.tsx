@@ -496,6 +496,16 @@ export const PropertyDetailsView: React.FC<PropertyDetailsViewProps> = ({
               <span className="text-xs font-bold font-mono px-2.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
                 {property.society}
               </span>
+              {property.file_type && (
+                <span className="text-xs font-bold px-2.5 py-0.5 rounded-md bg-sky-100 dark:bg-sky-950/50 text-sky-800 dark:text-sky-300 border border-sky-300 dark:border-sky-700">
+                  {property.file_type}
+                </span>
+              )}
+              {property.installment_plan && (
+                <span className="text-xs font-bold px-2.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
+                  {property.installment_plan}
+                </span>
+              )}
               <span className="text-xs font-semibold theme-text-tertiary">·</span>
               <span className="text-xs theme-text-secondary">{property.town}</span>
               <span className="text-xs font-semibold theme-text-tertiary">·</span>

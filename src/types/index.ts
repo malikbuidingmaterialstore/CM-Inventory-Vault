@@ -129,6 +129,8 @@ export interface Property {
   pricing_mode?: 'total' | 'per_marla'; // Whether user entered total or per-marla
   rent_duration?: 'Monthly' | 'Yearly'; // Rent payment cycle
   plot_type: PlotType;
+  file_type?: string; // e.g. 'Open File', 'Affidavit File', 'Allocation File', 'Transfer File', 'Balloted File', 'Possession File'
+  installment_plan?: string; // e.g. 'Cash / Lump Sum', 'On Installments', 'Monthly Installments', 'Quarterly Installments', etc.
   price: number; // Total Asking price or Monthly Rent in PKR
   asking_price?: number;
   min_price?: number;

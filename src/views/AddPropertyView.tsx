@@ -21,6 +21,7 @@ import {
   Key
 } from 'lucide-react';
 import { formatPKR } from '../utils/formatters';
+import { FILE_TYPE_OPTIONS, INSTALLMENT_PLAN_OPTIONS } from '../utils/propertyFilters';
 
 interface AddPropertyViewProps {
   user: User;
@@ -155,6 +156,8 @@ export const AddPropertyView: React.FC<AddPropertyViewProps> = ({
   const [plotNumber, setPlotNumber] = useState(editingProperty?.plot_number || '');
   const [plotSize, setPlotSize] = useState(editingProperty?.plot_size || '5 Marla');
   const [plotType, setPlotType] = useState<PlotType>(editingProperty?.plot_type || 'Residential');
+  const [fileType, setFileType] = useState<string>(editingProperty?.file_type || '');
+  const [installmentPlan, setInstallmentPlan] = useState<string>(editingProperty?.installment_plan || '');
 
   // Pricing Mode: 'total' or 'per_marla'
   const [pricingMode, setPricingMode] = useState<'total' | 'per_marla'>(editingProperty?.pricing_mode || 'total');
@@ -368,6 +371,8 @@ export const AddPropertyView: React.FC<AddPropertyViewProps> = ({
         plot_number: plotNumber.trim(),
         plot_size: plotSize,
         plot_type: plotType,
+        file_type: fileType.trim() || undefined,
+        installment_plan: installmentPlan.trim() || undefined,
         price: numPrice,
         status: status,
         notes: notes.trim(),
@@ -787,6 +792,45 @@ export const AddPropertyView: React.FC<AddPropertyViewProps> = ({
                   {PLOT_TYPES.map((t) => (
                     <option key={t} value={t} className="theme-bg-card theme-text-main">
                       {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* File Category & Installment Plan (Optional) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold theme-text-secondary mb-1.5">
+                  File Status / Category <span className="text-[10px] theme-text-tertiary">(Optional)</span>
+                </label>
+                <select
+                  value={fileType}
+                  onChange={(e) => setFileType(e.target.value)}
+                  className="w-full px-3.5 py-2.5 theme-bg-subtle border theme-border rounded-xl theme-text-main text-sm focus:outline-none focus:border-sky-500 transition"
+                >
+                  <option value="" className="theme-bg-card theme-text-main">On-Ground / Not a File</option>
+                  {FILE_TYPE_OPTIONS.map((fOpt) => (
+                    <option key={fOpt} value={fOpt} className="theme-bg-card theme-text-main">
+                      {fOpt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold theme-text-secondary mb-1.5">
+                  Payment / Installment Plan <span className="text-[10px] theme-text-tertiary">(Optional)</span>
+                </label>
+                <select
+                  value={installmentPlan}
+                  onChange={(e) => setInstallmentPlan(e.target.value)}
+                  className="w-full px-3.5 py-2.5 theme-bg-subtle border theme-border rounded-xl theme-text-main text-sm focus:outline-none focus:border-sky-500 transition"
+                >
+                  <option value="" className="theme-bg-card theme-text-main">Not Specified</option>
+                  {INSTALLMENT_PLAN_OPTIONS.map((iOpt) => (
+                    <option key={iOpt} value={iOpt} className="theme-bg-card theme-text-main">
+                      {iOpt}
                     </option>
                   ))}
                 </select>
